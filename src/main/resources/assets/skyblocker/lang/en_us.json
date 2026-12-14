@@ -838,8 +838,10 @@
   "skyblocker.config.helpers.greatSpook.enableMathTeacherHelper": "Enable Math Teacher Helper",
   "skyblocker.config.helpers.greatSpook.enableMathTeacherHelper.@Tooltip": "Automatically solves the Math Teacher's questions.",
 
-  "skyblocker.config.helpers.hoppitysHunt": "Hoppity's Hunt",
-  "skyblocker.config.helpers.hoppitysHunt.enableEggFinder": "Enable WebSocket Egg Waypoints",
+	"skyblocker.config.helpers.hoppitysHunt": "Hoppity's Hunt",
+	"skyblocker.config.helpers.hoppitysHunt.alwaysShowEggLocations": "Always Show Egg Locations",
+	"skyblocker.config.helpers.hoppitysHunt.alwaysShowEggLocations.@Tooltip": "Always shows the egg waypoints, even after the eggs have been collected.\nThe eggs of every location are remembered, so they are shown again when returning to it.",
+	"skyblocker.config.helpers.hoppitysHunt.enableEggFinder": "Enable WebSocket Egg Waypoints",
   "skyblocker.config.helpers.hoppitysHunt.enableEggFinder.@Tooltip": "Highlights Chocolate Eggs during Hoppity's Hunt.\nNewly discovered eggs are automatically shared between players who have this feature enabled.",
   "skyblocker.config.helpers.hoppitysHunt.sendEggFoundMessages": "Send Egg Found Messages",
   "skyblocker.config.helpers.hoppitysHunt.sendEggFoundMessages.@Tooltip": "Sends a message when a new egg location is received from the Skyblocker WebSocket.",

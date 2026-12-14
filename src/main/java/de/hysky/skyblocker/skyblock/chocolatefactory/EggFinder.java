@@ -1,6 +1,8 @@
 package de.hysky.skyblocker.skyblock.chocolatefactory;
 
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -39,6 +41,7 @@ import de.hysky.skyblocker.utils.ColorUtils;
 import de.hysky.skyblocker.utils.Constants;
 import de.hysky.skyblocker.utils.ItemUtils;
 import de.hysky.skyblocker.utils.Location;
+import de.hysky.skyblocker.utils.Utils;
 import de.hysky.skyblocker.utils.command.argumenttypes.EggTypeArgumentType;
 import de.hysky.skyblocker.utils.render.LevelRenderExtractionCallback;
 import de.hysky.skyblocker.utils.render.primitive.PrimitiveCollector;
@@ -64,11 +67,19 @@ public class EggFinder {
 			Location.TORRHUS_CANYON
 	);
 
+	/**
+	 * The eggs found at every location, so they can be restored when the player returns to a location.
+	 */
+	private static final EnumMap<Location, Map<EggType, Egg>> EGGS_BY_LOCATION = new EnumMap<>(Location.class);
+
 	private static boolean isSpring = SkyblockTime.skyblockSeason.get() == SkyblockTime.Season.SPRING;
 
 	@Init
 	public static void init() {
-		ClientPlayConnectionEvents.JOIN.register((_, _, _) -> clearEggs());
+		//The eggs of every location are kept when they are always shown, so they can be restored when the player returns to a location.
+		ClientPlayConnectionEvents.JOIN.register((_, _, _) -> {
+			if (!alwaysShowEggLocations()) clearEggs();
+		});
 		SkyblockEvents.LOCATION_CHANGE.register(EggFinder::handleLocationChange);
 		ClientReceiveMessageEvents.ALLOW_GAME.register(EggFinder::onChatMessage);
 		LevelRenderExtractionCallback.EVENT.register(EggFinder::extractRendering);
@@ -81,8 +92,8 @@ public class EggFinder {
 			for (EggType type : EggType.entries) {
 				if (hour == type.resetHour && isOdd == type.oddDay) {
 					type.collected = false;
-					type.prevEgg = type.egg;
-					type.egg = null;
+					type.prevEgg = getEgg(type);
+					forgetEggs(type);
 				}
 			}
 		});
@@ -95,11 +106,12 @@ public class EggFinder {
 			dispatcher.register(literal(SkyblockerMod.NAMESPACE).then(literal("eggFinder").then(literal("shareLocation").then(argument("eggType", EggTypeArgumentType.eggType())
 					.executes(context -> {
 						EggType eggType = context.getArgument("eggType", EggType.class);
-						if (eggType.egg == null) {
+						Egg egg = getEgg(eggType);
+						if (egg == null) {
 							context.getSource().sendError(Constants.PREFIX.get().append(Component.translatable("skyblocker.helpers.hoppitysHunt.unableToShareEgg").withStyle(style -> style.withColor(ChatFormatting.RED))));
 							return Command.SINGLE_SUCCESS;
 						}
-						MessageScheduler.INSTANCE.sendMessageAfterCooldown("[Skyblocker] Chocolate %s Egg found at %s".formatted(eggType.name, eggType.egg.pos.toShortString()), false);
+						MessageScheduler.INSTANCE.sendMessageAfterCooldown("[Skyblocker] Chocolate %s Egg found at %s".formatted(eggType.name, egg.pos.toShortString()), false);
 						return Command.SINGLE_SUCCESS;
 					})))));
 
@@ -108,7 +120,8 @@ public class EggFinder {
 					.executes(_ -> {
 						for (EggType type : EggType.entries) {
 							type.collected = false;
-							if (type.egg != null) type.egg.setMissing();
+							Egg egg = getEgg(type);
+							if (egg != null) egg.setMissing();
 						}
 						return Command.SINGLE_SUCCESS;
 					}))));
@@ -123,21 +136,57 @@ public class EggFinder {
 
 	public static void onWebsocketMessage(EggWaypointMessage message) {
 		EggType eggType = message.eggType();
-		eggType.egg = new Egg(message.coordinates(), eggType);
+		setEgg(eggType, new Egg(message.coordinates(), eggType));
 		eggType.onEggReceived();
 	}
 
 	private static void clearEggs() {
 		for (EggType type : EggType.entries) {
-			type.egg = null;
 			type.prevEgg = null;
+		}
+		EGGS_BY_LOCATION.clear();
+	}
+
+	/**
+	 * Returns the egg of the given type at the current location, if it is known.
+	 */
+	private static @Nullable Egg getEgg(EggType type) {
+		if (!Utils.isOnSkyblock()) return null;
+		Map<EggType, Egg> eggs = EGGS_BY_LOCATION.get(Utils.getLocation());
+		return eggs == null ? null : eggs.get(type);
+	}
+
+	/**
+	 * Sets the egg of the given type at the current location.
+	 */
+	private static void setEgg(EggType type, @Nullable Egg egg) {
+		if (!Utils.isOnSkyblock()) return;
+		Map<EggType, Egg> eggs = EGGS_BY_LOCATION.computeIfAbsent(Utils.getLocation(), _ -> new EnumMap<>(EggType.class));
+		if (egg == null) {
+			eggs.remove(type);
+		} else {
+			eggs.put(type, egg);
+		}
+	}
+
+	/**
+	 * Removes the eggs of the given type from every location, e.g. when they reset.
+	 */
+	private static void forgetEggs(EggType type) {
+		for (Map<EggType, Egg> eggs : EGGS_BY_LOCATION.values()) {
+			eggs.remove(type);
 		}
 	}
 
 	private static void handleLocationChange(Location location) {
-		clearEggs();
+		//The eggs of every location are kept when they are always shown, so they can be restored when the player returns to a location.
+		if (!alwaysShowEggLocations()) clearEggs();
 		if (!isSpring || !LOCATIONS.contains(location) || !SkyblockerConfigManager.get().helpers.chocolateFactory.enableEggFinder) return;
 		WsStateManager.subscribeIsland(Service.EGG_WAYPOINTS, Optional.empty());
+	}
+
+	private static boolean alwaysShowEggLocations() {
+		return SkyblockerConfigManager.get().helpers.chocolateFactory.alwaysShowEggLocations;
 	}
 
 	public static boolean checkIfEgg(ArmorStand armorStand, EggType eggType) {
@@ -159,7 +208,7 @@ public class EggFinder {
 	private static void extractRendering(PrimitiveCollector collector) {
 		if (!isSpring || !SkyblockerConfigManager.get().helpers.chocolateFactory.enableEggFinder) return;
 		for (EggType type : EggType.entries) {
-			Egg egg = type.egg;
+			Egg egg = getEgg(type);
 			if (egg != null) egg.extractRendering(collector);
 		}
 	}
@@ -170,7 +219,7 @@ public class EggFinder {
 		Matcher matcher = NO_EGGS_PATTERN.matcher(text.getString());
 		if (matcher.matches()) {
 			for (EggType type : EggType.entries) {
-				Egg egg = type.egg;
+				Egg egg = getEgg(type);
 				if (egg == null) continue;
 				type.collected = true;
 				egg.setFound();
@@ -186,8 +235,9 @@ public class EggFinder {
 			if (eggType == null) return true;
 
 			eggType.collected = true;
-			if (eggType.egg != null) {
-				eggType.egg.setFound();
+			Egg egg = getEgg(eggType);
+			if (egg != null) {
+				egg.setFound();
 				return true;
 			}
 
@@ -200,16 +250,17 @@ public class EggFinder {
 			);
 
 			if (entities.size() != 1) return true;
-			eggType.egg = new Egg(entities.getFirst().blockPosition().above(2), eggType);
-			eggType.egg.setFound();
+			egg = new Egg(entities.getFirst().blockPosition().above(2), eggType);
+			setEgg(eggType, egg);
+			egg.setFound();
 			eggType.sendEggMessage();
 			//noinspection DataFlowIssue
-			if (eggType.egg.equals(eggType.prevEgg)) {
+			if (egg.equals(eggType.prevEgg)) {
 				LOGGER.info("[Skyblocker Egg Finder] Not sharing this egg to the WebSocket - matches previous location");
 				return true;
 			}
 			WsMessageHandler.sendLocationMessage(Service.EGG_WAYPOINTS,
-					new EggWaypointMessage(eggType, eggType.egg.pos, Optional.empty()));
+					new EggWaypointMessage(eggType, egg.pos, Optional.empty()));
 		} catch (IllegalArgumentException e) {
 			LOGGER.error("[Skyblocker Egg Finder] Failed to process an egg!", e);
 		}
@@ -241,7 +292,6 @@ public class EggFinder {
 		public final boolean oddDay;
 
 		boolean collected = false;
-		private @Nullable Egg egg = null;
 		private @Nullable Egg prevEgg = null;
 
 		EggType(String name, int color, int resetHour, String texture, Boolean oddDay) {
@@ -253,6 +303,8 @@ public class EggFinder {
 		}
 
 		public void onEggReceived() {
+			Egg egg = getEgg(this);
+			if (egg == null) return;
 			if (collected) {
 				egg.setFound();
 			} else if (SkyblockerConfigManager.get().helpers.chocolateFactory.sendEggFoundMessages) {
@@ -261,6 +313,8 @@ public class EggFinder {
 		}
 
 		public void sendEggMessage() {
+			Egg egg = getEgg(this);
+			if (egg == null) return;
 			MutableComponent eggName = Component.translatable("skyblocker.helpers.hoppitysHunt.chocolateEgg", this.name).withColor(color);
 			Minecraft.getInstance().player.sendSystemMessage(
 					Constants.PREFIX.get().append(Component.translatable("skyblocker.helpers.hoppitysHunt.newEggDiscovered", eggName, egg.pos.toShortString())
@@ -295,6 +349,14 @@ public class EggFinder {
 	static class Egg extends Waypoint {
 		Egg(BlockPos pos, EggType eggType) {
 			super(pos, SkyblockerConfigManager.get().helpers.chocolateFactory.waypointType, ColorUtils.getFloatComponents(eggType.color), SkyblockerConfigManager.get().helpers.chocolateFactory.showThroughWalls);
+		}
+
+		/**
+		 * The eggs are always rendered when they are always shown, even after they have been collected.
+		 */
+		@Override
+		public boolean shouldRender() {
+			return alwaysShowEggLocations() || super.shouldRender();
 		}
 	}
 }

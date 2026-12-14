@@ -154,6 +154,8 @@ public class HelperConfig {
 
 		public boolean enableEggFinder = true;
 
+		public boolean alwaysShowEggLocations = false;
+
 		public boolean sendEggFoundMessages = true;
 
 		public Waypoint.Type waypointType = Waypoint.Type.WAYPOINT;
