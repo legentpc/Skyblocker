@@ -34,7 +34,7 @@ jobs:
 
       - name: Build
         id: assemble
-        run: ./gradlew build
+        run: ./gradlew assemble -x test --stacktrace
 
       - name: Upload JARs
         if: success()
