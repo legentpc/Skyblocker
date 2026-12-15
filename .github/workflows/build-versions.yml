@@ -1,24 +1,21 @@
-name: Build Minecraft versions
+name: Build Minecraft 26.3
 
 on:
   workflow_dispatch:
   push:
     branches:
       - always-egg
+    paths-ignore:
+      - ".gitignore"
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build Minecraft ${{ matrix.minecraft }}
+  assemble:
+    name: Build Minecraft 26.3
     runs-on: ubuntu-latest
     timeout-minutes: 30
-
-    strategy:
-      fail-fast: false
-      matrix:
-        minecraft: ["26.2", "26.3"]
 
     steps:
       - name: Checkout
@@ -36,13 +33,23 @@ jobs:
           cache-disabled: true
 
       - name: Build
-        run: ./gradlew build -Pminecraft_version=${{ matrix.minecraft }}
+        id: assemble
+        run: ./gradlew build
 
       - name: Upload JARs
         if: success()
         uses: actions/upload-artifact@v7
         with:
-          name: skyblocker-minecraft-${{ matrix.minecraft }}
-          path: |
-            build/libs/*.jar
+          name: skyblocker-minecraft-26.3
+          path: build/libs/*.jar
           if-no-files-found: error
+
+      - name: Upload reports if build fails
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-reports-26.3
+          path: |
+            **/build/reports/
+            **/build/test-results/
+          if-no-files-found: ignore
