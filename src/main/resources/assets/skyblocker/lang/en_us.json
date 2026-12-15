@@ -840,7 +840,7 @@
 
 	"skyblocker.config.helpers.hoppitysHunt": "Hoppity's Hunt",
 	"skyblocker.config.helpers.hoppitysHunt.alwaysShowEggLocations": "Always Show Egg Locations",
-	"skyblocker.config.helpers.hoppitysHunt.alwaysShowEggLocations.@Tooltip": "Always shows the egg waypoints, even after the eggs have been collected.\nThe eggs of every location are remembered, so they are shown again when returning to it.",
+	"skyblocker.config.helpers.hoppitysHunt.alwaysShowEggLocations.@Tooltip": "Always shows the egg waypoints, even after the eggs have been collected.\nThe eggs of every location are remembered, so they are shown again when returning to it or after restarting the game.",
 	"skyblocker.config.helpers.hoppitysHunt.enableEggFinder": "Enable WebSocket Egg Waypoints",
   "skyblocker.config.helpers.hoppitysHunt.enableEggFinder.@Tooltip": "Highlights Chocolate Eggs during Hoppity's Hunt.\nNewly discovered eggs are automatically shared between players who have this feature enabled.",
   "skyblocker.config.helpers.hoppitysHunt.sendEggFoundMessages": "Send Egg Found Messages",

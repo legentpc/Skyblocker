@@ -17,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.ChatFormatting;
@@ -83,11 +84,12 @@ public class EggFinder {
 		SkyblockEvents.LOCATION_CHANGE.register(EggFinder::handleLocationChange);
 		ClientReceiveMessageEvents.ALLOW_GAME.register(EggFinder::onChatMessage);
 		LevelRenderExtractionCallback.EVENT.register(EggFinder::extractRendering);
+		ClientLifecycleEvents.CLIENT_STOPPING.register(_ -> saveEggs());
+		loadEggs();
 
 		SkyblockTime.HOUR_CHANGE.register(hour -> {
 			if (!isSpring) return;
-			int dayNumber = SkyblockTime.skyblockMonth.get().ordinal() * 31 + SkyblockTime.skyblockDay.get();
-			boolean isOdd = dayNumber % 2 == 1;
+			boolean isOdd = getDayNumber(SkyblockTime.getSkyblockMillis()) % 2 == 1;
 
 			for (EggType type : EggType.entries) {
 				if (hour == type.resetHour && isOdd == type.oddDay) {
@@ -145,6 +147,7 @@ public class EggFinder {
 			type.prevEgg = null;
 		}
 		EGGS_BY_LOCATION.clear();
+		saveEggs();
 	}
 
 	/**
@@ -167,6 +170,7 @@ public class EggFinder {
 		} else {
 			eggs.put(type, egg);
 		}
+		saveEggs();
 	}
 
 	/**
@@ -176,6 +180,44 @@ public class EggFinder {
 		for (Map<EggType, Egg> eggs : EGGS_BY_LOCATION.values()) {
 			eggs.remove(type);
 		}
+		saveEggs();
+	}
+
+	/**
+	 * Loads the eggs of the previous session, so they are not lost when the game is restarted.
+	 */
+	private static void loadEggs() {
+		if (!alwaysShowEggLocations()) return;
+		EGGS_BY_LOCATION.putAll(EggStorage.load());
+	}
+
+	/**
+	 * Saves the eggs, so they are not lost when the game is restarted.
+	 */
+	private static void saveEggs() {
+		if (!alwaysShowEggLocations()) return;
+		EggStorage.save(EGGS_BY_LOCATION);
+	}
+
+	/**
+	 * Returns the number of the SkyBlock day at the given time, which increases by one every day.
+	 * <p>
+	 * The number is odd on the odd days of the year, which are the days the eggs of the odd day types reset on.
+	 */
+	private static long getDayNumber(long millis) {
+		int year = (int) (Math.floor(millis / SkyblockTime.YEAR_LENGTH) + 1);
+		int month = (int) (Math.floor(millis / SkyblockTime.MONTH_LENGTH) % 12);
+		int day = (int) (Math.floor(millis / SkyblockTime.DAY_LENGTH) % 31 + 1);
+		return year * 372L + month * 31L + day;
+	}
+
+	/**
+	 * Returns the current SkyBlock time in hours, which increases monotonically.
+	 */
+	private static long getSkyBlockHour() {
+		long millis = SkyblockTime.getSkyblockMillis();
+		int hour = (int) (Math.floor(millis / SkyblockTime.HOUR_LENGTH) % 24);
+		return getDayNumber(millis) * 24 + hour;
 	}
 
 	private static void handleLocationChange(Location location) {
@@ -344,11 +386,36 @@ public class EggFinder {
 			LOGGER.info("[Skyblocker Egg Finder] Failed to get egg type for egg '{}'", eggType);
 			return null;
 		}
+
+		/**
+		 * Returns the time of the last reset of these eggs in SkyBlock hours.
+		 * <p>
+		 * The eggs of an earlier cycle have reset and do no longer exist.
+		 */
+		public long getLastResetTime() {
+			long now = getSkyBlockHour();
+			int day = (int) (now / 24);
+			int hour = (int) (now % 24);
+			//The eggs reset at the reset hour on the days matching the parity of the type
+			int lastResetDay = day - (day % 2 == (oddDay ? 1 : 0) ? 0 : 1);
+			if (lastResetDay == day && hour < resetHour) lastResetDay -= 2;
+			return (long) lastResetDay * 24 + resetHour;
+		}
 	}
 
 	static class Egg extends Waypoint {
+		/**
+		 * The time of the last reset of the eggs when they were found, used to discard them when they have reset.
+		 */
+		final long cycle;
+
 		Egg(BlockPos pos, EggType eggType) {
+			this(pos, eggType, eggType.getLastResetTime());
+		}
+
+		Egg(BlockPos pos, EggType eggType, long cycle) {
 			super(pos, SkyblockerConfigManager.get().helpers.chocolateFactory.waypointType, ColorUtils.getFloatComponents(eggType.color), SkyblockerConfigManager.get().helpers.chocolateFactory.showThroughWalls);
+			this.cycle = cycle;
 		}
 
 		/**
