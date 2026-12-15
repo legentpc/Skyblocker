@@ -42,6 +42,7 @@ jobs:
         with:
           name: skyblocker-minecraft-26.3
           path: build/libs/*.jar
+          archive: false
           if-no-files-found: error
 
       - name: Upload reports if build fails
